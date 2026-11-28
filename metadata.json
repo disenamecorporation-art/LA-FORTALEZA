@@ -1,0 +1,8 @@
+{
+  "name": "LA FORTALEZA — Repuestos Originales Suzuki",
+  "description": "Tienda online oficial de repuestos originales para motocicletas Suzuki. Pasión por la ruta.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

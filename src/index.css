@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #0A1F5C;
+  --suzuki-blue: #0B3C9E;
+  --blue-glow: #DCE9FB;
+  --blue-soft: #EEF4FD;
+  --accent-red: #E10600;
+  --bg-white: #FFFFFF;
+  --bg-subtle: #F6F8FC;
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --border-subtle: #E5EAF3;
+  --card-shadow: 0 10px 40px rgba(10, 31, 92, 0.08);
+  --card-shadow-hover: 0 18px 48px rgba(10, 31, 92, 0.14);
+}
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--text-primary);
+    background-color: var(--bg-white);
+    scroll-behavior: auto;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--suzuki-blue);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--suzuki-blue);
+    outline-offset: 2px;
+  }
+}
+
+/* Custom card & surface utilities */
+.shadow-fortaleza {
+  box-shadow: var(--card-shadow);
+}
+
+.shadow-fortaleza-hover {
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* Shimmer effect for primary buttons & hero red phrase */
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-140%) skewX(-25deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-25deg);
+  }
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-140%) skewX(-25deg);
+  pointer-events: none;
+}
+
+.btn-shimmer:hover::after {
+  animation: shimmerSweep 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes textRedShimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.hero-red-shimmer {
+  background: linear-gradient(
+    110deg,
+    #E10600 0%,
+    #E10600 40%,
+    #FF6B66 50%,
+    #E10600 60%,
+    #C50500 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: textRedShimmer 4.5s ease-in-out infinite;
+}
+
+/* 3D Perspective Stage */
+.perspective-stage {
+  perspective: 1400px;
+  transform-style: preserve-3d;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Hide scrollbars cleanly for horizontal snap carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Dual range slider styling */
+input[type='range'].dual-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+input[type='range'].dual-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: #0B3C9E;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(10, 31, 92, 0.35);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s ease;
+}
+
+input[type='range'].dual-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  background: #E10600;
+}
+
+input[type='range'].dual-range::-moz-range-thumb {
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: #0B3C9E;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(10, 31, 92, 0.35);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-red-shimmer {
+    animation: none;
+    background: none;
+    color: #E10600;
+  }
+  .btn-shimmer:hover::after {
+    animation: none;
+  }
+}
