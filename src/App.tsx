@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { TopUtilityBar } from './components/TopUtilityBar';
@@ -17,12 +18,19 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
+import { AdminPage } from './pages/AdminPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { useLenis } from './hooks/useLenis';
+import { useStore } from './store/useStore';
 
 function AppShell() {
   const location = useLocation();
+  const hydrateFromServer = useStore((s) => s.hydrateFromServer);
   useLenis();
+
+  useEffect(() => {
+    void hydrateFromServer();
+  }, [hydrateFromServer]);
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#0F172A]">
@@ -104,6 +112,14 @@ function AppShell() {
               element={
                 <PageTransition>
                   <ContactPage />
+                </PageTransition>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <PageTransition>
+                  <AdminPage />
                 </PageTransition>
               }
             />

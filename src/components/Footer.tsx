@@ -14,12 +14,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { CATEGORIES } from '../data/categories';
 import { useStore } from '../store/useStore';
 
 export function Footer() {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const categories = useStore((s) => s.categories);
   const addToast = useStore((s) => s.addToast);
 
   const handleSubscribe = (e: React.FormEvent) => {
@@ -173,6 +173,11 @@ export function Footer() {
                   Sobre LA FORTALEZA
                 </Link>
               </li>
+              <li>
+                <Link to="/admin" className="hover:text-white transition-colors">
+                  Panel Administrador
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -182,7 +187,7 @@ export function Footer() {
               Categorías
             </h4>
             <ul className="space-y-2.5 text-sm text-white/80">
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <li key={cat.slug}>
                   <Link
                     to={`/categoria/${cat.slug}`}
@@ -208,7 +213,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/tienda" className="hover:text-white transition-colors">
-                  Guía de compatibilidad Suzuki
+                  Catálogo de repuestos
                 </Link>
               </li>
               <li>

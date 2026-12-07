@@ -1,15 +1,15 @@
 import { Link } from 'react-router-dom';
 import { Heart, ArrowRight } from 'lucide-react';
-import { PRODUCTS } from '../data/products';
 import { useStore } from '../store/useStore';
 import { ProductCard } from '../components/ProductCard';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function FavoritesPage() {
   usePageMeta('Mis Favoritos', 'Tus repuestos Suzuki guardados en LA FORTALEZA.');
+  const products = useStore((s) => s.products);
   const favorites = useStore((s) => s.favorites);
 
-  const favoriteProducts = PRODUCTS.filter((p) => favorites.includes(p.id));
+  const favoriteProducts = products.filter((p) => favorites.includes(p.id));
 
   return (
     <div className="bg-[#F6F8FC]/70 min-h-[75vh] py-10 sm:py-12">
@@ -45,7 +45,7 @@ export function FavoritesPage() {
               Aún no guardas ningún favorito
             </h2>
             <p className="mt-2 text-sm text-[#64748B] max-w-md mx-auto">
-              Haz clic en el corazón de cualquier repuesto para guardarlo y comparar compatibilidad más tarde.
+              Haz clic en el corazón de cualquier repuesto para guardarlo y verlo más tarde.
             </p>
             <Link
               to="/tienda"

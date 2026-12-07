@@ -37,7 +37,7 @@ export function ContactPage() {
             Estamos aquí para <span className="text-[#0B3C9E]">ayudarte</span>
           </h1>
           <p className="mt-2 text-sm sm:text-base text-[#475569]">
-            ¿Buscas un repuesto específico o necesitas confirmar compatibilidad con el año de tu Suzuki? Escríbenos y un especialista te atenderá.
+            ¿Buscas un repuesto específico o necesitas ayuda con tu pedido? Escríbenos y un especialista te atenderá.
           </p>
         </div>
 

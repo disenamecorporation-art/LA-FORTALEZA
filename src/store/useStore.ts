@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import type { Product, ProductReview } from '../data/products';
+import { type Product, type ProductReview } from '../data/products';
+import { type Category } from '../data/categories';
 
 export interface CartItem {
   key: string; // productId + variant
@@ -28,20 +28,87 @@ export interface FlyingItemState {
   fromY: number;
 }
 
+export type OrderStatus = 'Pendiente' | 'Confirmado' | 'Enviado' | 'Entregado';
+
+export interface StoredOrderItem {
+  name: string;
+  variant?: string;
+  quantity: number;
+  price: number;
+}
+
+export interface StoredOrder {
+  orderNumber: string;
+  createdAt: string;
+  customerName: string;
+  email: string;
+  phone: string;
+  city: string;
+  address: string;
+  notes?: string;
+  shippingLabel: string;
+  paymentLabel: string;
+  subtotal: number;
+  discount: number;
+  shippingCost: number;
+  total: number;
+  itemsCount: number;
+  items: StoredOrderItem[];
+  status: OrderStatus;
+  whatsappUrl: string;
+}
+
 interface StoreState {
+  categories: Category[];
+  products: Product[];
+  orders: StoredOrder[];
+  whatsappNumber: string;
+
   cart: CartItem[];
   favorites: string[];
   couponCode: string | null;
-  userReviews: Record<string, ProductReview[]>;
 
-  // Transient UI state (excluded from localStorage)
+  // Runtime UI & Auth state (pure in-memory, zero browser storage)
+  adminToken: string | null;
+  adminAuthenticated: boolean;
+  supabaseConfigured: boolean;
+  needsInitialSetup: boolean;
+  adminViaEnv: boolean;
+  catalogSource: 'supabase' | 'local';
+  tableMissing: boolean;
+  serverHydrated: boolean;
+
   miniCartOpen: boolean;
   quickViewProduct: Product | null;
   toasts: ToastItem[];
   cartPulse: number;
   flyingItem: FlyingItemState | null;
 
-  // Actions
+  // Backend Sync & Auth Actions
+  hydrateFromServer: () => Promise<void>;
+  fetchAdminStatus: () => Promise<void>;
+  setupInitialAdmin: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginAdmin: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  logoutAdmin: () => void;
+  fetchOrders: () => Promise<void>;
+
+  // Categories Admin Actions
+  addCategory: (category: Category) => Promise<boolean>;
+  updateCategory: (slug: string, updates: Partial<Category>) => Promise<boolean>;
+  deleteCategory: (slug: string) => Promise<boolean>;
+
+  // Catalog Admin Actions
+  addProduct: (product: Product) => Promise<boolean>;
+  updateProduct: (id: string, updates: Partial<Product>) => Promise<boolean>;
+  deleteProduct: (id: string) => Promise<boolean>;
+  resetCatalog: () => Promise<boolean>;
+
+  // Orders & Settings Actions
+  addOrder: (order: StoredOrder) => Promise<void>;
+  updateOrderStatus: (orderNumber: string, status: OrderStatus) => Promise<void>;
+  setWhatsappNumber: (phone: string) => Promise<void>;
+
+  // Storefront Cart & UI Actions
   addToCart: (
     product: Product,
     options?: {
@@ -66,26 +133,501 @@ interface StoreState {
   addToast: (message: string, type?: ToastItem['type']) => void;
   dismissToast: (id: string) => void;
 
-  addReview: (productId: string, review: Omit<ProductReview, 'id' | 'date' | 'verified'>) => void;
+  addReview: (
+    productId: string,
+    review: Omit<ProductReview, 'id' | 'date' | 'verified'>
+  ) => Promise<void>;
   clearFlyingItem: () => void;
 }
 
 export const FREE_SHIPPING_THRESHOLD = 100;
+export const DEFAULT_WHATSAPP_NUMBER = '584125558490';
 
-export const useStore = create<StoreState>()(
-  persist(
-    (set, get) => ({
-      cart: [],
-      favorites: [],
-      couponCode: null,
-      userReviews: {},
+function authHeaders(token: string | null): HeadersInit {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
 
-      miniCartOpen: false,
-      quickViewProduct: null,
-      toasts: [],
-      cartPulse: 0,
-      flyingItem: null,
+export const useStore = create<StoreState>((set, get) => ({
+  categories: [],
+  products: [],
+  orders: [],
+  whatsappNumber: DEFAULT_WHATSAPP_NUMBER,
 
+  cart: [],
+  favorites: [],
+  couponCode: null,
+
+  adminToken: null,
+  adminAuthenticated: false,
+  supabaseConfigured: false,
+  needsInitialSetup: false,
+  adminViaEnv: false,
+  catalogSource: 'supabase',
+  tableMissing: false,
+  serverHydrated: false,
+
+  miniCartOpen: false,
+  quickViewProduct: null,
+  toasts: [],
+  cartPulse: 0,
+  flyingItem: null,
+
+  // Hydrate categories, products & public settings directly from Supabase via /api/*
+  hydrateFromServer: async () => {
+    try {
+      const [catRes, prodRes, setRes] = await Promise.all([
+        fetch('/api/categories'),
+        fetch('/api/products'),
+        fetch('/api/settings'),
+      ]);
+
+      if (catRes.ok) {
+        const catData = await catRes.json();
+        if (Array.isArray(catData.categories)) {
+          set({ categories: catData.categories });
+        }
+      }
+
+      if (setRes.ok) {
+        const setData = await setRes.json();
+        set({
+          whatsappNumber: setData.whatsappNumber || DEFAULT_WHATSAPP_NUMBER,
+          supabaseConfigured: Boolean(setData.supabaseConfigured),
+        });
+      }
+
+      if (prodRes.ok) {
+        const prodData = await prodRes.json();
+        if (Array.isArray(prodData.products)) {
+          set({
+            products: prodData.products,
+            catalogSource: prodData.source === 'supabase' ? 'supabase' : 'local',
+            tableMissing: Boolean(prodData.tableMissing),
+            serverHydrated: true,
+          });
+        } else {
+          set({ serverHydrated: true });
+        }
+      } else {
+        set({ serverHydrated: true });
+      }
+    } catch {
+      set({ serverHydrated: true });
+    }
+  },
+
+      fetchAdminStatus: async () => {
+        try {
+          const token = get().adminToken;
+          const res = await fetch('/api/admin/status', {
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          set({
+            supabaseConfigured: Boolean(data.supabaseConfigured),
+            needsInitialSetup: Boolean(data.needsInitialSetup),
+            adminViaEnv: Boolean(data.adminViaEnv),
+            adminAuthenticated: Boolean(data.authenticated),
+            adminToken: data.authenticated ? token : null,
+          });
+          if (data.authenticated) {
+            await get().fetchOrders();
+          }
+        } catch {
+          // Keep current state
+        }
+      },
+
+      setupInitialAdmin: async (password) => {
+        try {
+          const res = await fetch('/api/admin/setup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            const msg = data.error || 'No se pudo configurar la contraseña.';
+            get().addToast(msg, 'error');
+            return { ok: false, error: msg };
+          }
+          set({
+            adminToken: data.token,
+            adminAuthenticated: true,
+            needsInitialSetup: false,
+          });
+          get().addToast('Contraseña de administrador creada. ¡Bienvenido!', 'success');
+          await get().fetchOrders();
+          return { ok: true };
+        } catch {
+          const msg = 'Error de conexión. Intenta de nuevo.';
+          get().addToast(msg, 'error');
+          return { ok: false, error: msg };
+        }
+      },
+
+      loginAdmin: async (username, password) => {
+        try {
+          const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            if (data.needsInitialSetup) {
+              set({ needsInitialSetup: true });
+            }
+            const msg = data.error || 'Usuario o contraseña incorrectos.';
+            get().addToast(msg, 'error');
+            return { ok: false, error: msg };
+          }
+          set({
+            adminToken: data.token,
+            adminAuthenticated: true,
+            needsInitialSetup: false,
+          });
+          get().addToast('Sesión iniciada en el Panel Admin', 'success');
+          await get().fetchOrders();
+          return { ok: true };
+        } catch {
+          const msg = 'No se pudo iniciar sesión. Intenta de nuevo.';
+          get().addToast(msg, 'error');
+          return { ok: false, error: msg };
+        }
+      },
+
+      logoutAdmin: () => {
+        set({ adminToken: null, adminAuthenticated: false });
+        get().addToast('Sesión de administrador cerrada', 'info');
+      },
+
+      fetchOrders: async () => {
+        const token = get().adminToken;
+        if (!token) return;
+        try {
+          const res = await fetch('/api/orders', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            return;
+          }
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Array.isArray(data.orders) && data.source === 'supabase') {
+            set({ orders: data.orders });
+          } else if (Array.isArray(data.orders) && data.orders.length > 0) {
+            set({ orders: data.orders });
+          }
+        } catch {
+          // Retain current orders
+        }
+      },
+
+      // Categories CRUD (syncs through /api/categories -> Supabase when configured)
+      addCategory: async (category) => {
+        const token = get().adminToken;
+        try {
+          const res = await fetch('/api/categories', {
+            method: 'POST',
+            headers: authHeaders(token),
+            body: JSON.stringify(category),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo crear la categoría.', 'error');
+            return false;
+          }
+          const saved: Category = data.category ?? category;
+          set((state) => ({
+            categories: [...state.categories, saved],
+          }));
+          get().addToast(`Categoría "${saved.name}" creada correctamente`, 'success');
+          return true;
+        } catch {
+          get().addToast('Error de red al crear la categoría.', 'error');
+          return false;
+        }
+      },
+
+      updateCategory: async (slug, updates) => {
+        const token = get().adminToken;
+        try {
+          const res = await fetch(`/api/categories/${encodeURIComponent(slug)}`, {
+            method: 'PUT',
+            headers: authHeaders(token),
+            body: JSON.stringify(updates),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo actualizar la categoría.', 'error');
+            return false;
+          }
+          const updated: Category | undefined = data.category;
+          set((state) => ({
+            categories: state.categories.map((c) =>
+              c.slug === slug ? (updated ?? { ...c, ...updates }) : c
+            ),
+          }));
+          get().addToast('Categoría actualizada correctamente', 'success');
+          return true;
+        } catch {
+          get().addToast('Error de red al actualizar la categoría.', 'error');
+          return false;
+        }
+      },
+
+      deleteCategory: async (slug) => {
+        const token = get().adminToken;
+        const target = get().categories.find((c) => c.slug === slug);
+        try {
+          const res = await fetch(`/api/categories/${encodeURIComponent(slug)}`, {
+            method: 'DELETE',
+            headers: authHeaders(token),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo eliminar la categoría.', 'error');
+            return false;
+          }
+          set((state) => ({
+            categories: state.categories.filter((c) => c.slug !== slug),
+          }));
+          if (target) {
+            get().addToast(`Categoría "${target.name}" eliminada`, 'info');
+          }
+          return true;
+        } catch {
+          get().addToast('Error de red al eliminar la categoría.', 'error');
+          return false;
+        }
+      },
+
+      // Catalog CRUD (syncs through /api/products -> Supabase when configured)
+      addProduct: async (product) => {
+        const token = get().adminToken;
+        try {
+          const res = await fetch('/api/products', {
+            method: 'POST',
+            headers: authHeaders(token),
+            body: JSON.stringify(product),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo crear el producto.', 'error');
+            return false;
+          }
+          const saved: Product = data.product ?? product;
+          set((state) => ({
+            products: [saved, ...state.products],
+            catalogSource: data.source === 'supabase' ? 'supabase' : state.catalogSource,
+          }));
+          get().addToast(`Producto "${saved.name}" guardado correctamente`, 'success');
+          return true;
+        } catch {
+          get().addToast('Error de red al guardar el producto.', 'error');
+          return false;
+        }
+      },
+
+      updateProduct: async (id, updates) => {
+        const token = get().adminToken;
+        try {
+          const res = await fetch(`/api/products/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            headers: authHeaders(token),
+            body: JSON.stringify(updates),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo actualizar el producto.', 'error');
+            return false;
+          }
+          const updated: Product | undefined = data.product;
+          set((state) => ({
+            products: state.products.map((p) =>
+              p.id === id ? (updated ?? { ...p, ...updates }) : p
+            ),
+            cart: state.cart.map((item) =>
+              item.productId === id
+                ? {
+                    ...item,
+                    name: updates.name ?? item.name,
+                    price: updates.price ?? item.price,
+                    image: updates.images?.[0] ?? item.image,
+                    maxStock: updates.stock ?? item.maxStock,
+                  }
+                : item
+            ),
+          }));
+          get().addToast('Cambios guardados en el catálogo', 'success');
+          return true;
+        } catch {
+          get().addToast('Error de red al actualizar el producto.', 'error');
+          return false;
+        }
+      },
+
+      deleteProduct: async (id) => {
+        const token = get().adminToken;
+        const target = get().products.find((p) => p.id === id);
+        try {
+          const res = await fetch(`/api/products/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers: authHeaders(token),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo eliminar el producto.', 'error');
+            return false;
+          }
+          set((state) => ({
+            products: state.products.filter((p) => p.id !== id),
+            cart: state.cart.filter((item) => item.productId !== id),
+            favorites: state.favorites.filter((fid) => fid !== id),
+          }));
+          if (target) {
+            get().addToast(`"${target.name}" eliminado de la tienda`, 'info');
+          }
+          return true;
+        } catch {
+          get().addToast('Error de red al eliminar el producto.', 'error');
+          return false;
+        }
+      },
+
+      resetCatalog: async () => {
+        const token = get().adminToken;
+        try {
+          const res = await fetch('/api/products/seed', {
+            method: 'POST',
+            headers: authHeaders(token),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast(data.error || 'Sesión expirada.', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo sincronizar el catálogo.', 'error');
+            return false;
+          }
+          set({
+            products: Array.isArray(data.products) ? data.products : [],
+            categories: Array.isArray(data.categories) ? data.categories : [],
+            catalogSource: data.source === 'supabase' ? 'supabase' : 'local',
+            tableMissing: false,
+          });
+          get().addToast('Catálogo actualizado correctamente', 'success');
+          return true;
+        } catch {
+          get().addToast('Error al sincronizar el catálogo.', 'error');
+          return false;
+        }
+      },
+
+      // Orders & Store Settings
+      addOrder: async (order) => {
+        set((state) => ({
+          orders: [order, ...state.orders],
+        }));
+        try {
+          await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(order),
+          });
+        } catch {
+          // Order remains saved locally even if network hiccups
+        }
+      },
+
+      updateOrderStatus: async (orderNumber, status) => {
+        const token = get().adminToken;
+        try {
+          const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}`, {
+            method: 'PATCH',
+            headers: authHeaders(token),
+            body: JSON.stringify({ status }),
+          });
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast('Sesión expirada.', 'error');
+            return;
+          }
+          set((state) => ({
+            orders: state.orders.map((o) =>
+              o.orderNumber === orderNumber ? { ...o, status } : o
+            ),
+          }));
+          get().addToast(`Pedido #${orderNumber} marcado como ${status}`, 'success');
+        } catch {
+          get().addToast('Error al actualizar el estado del pedido.', 'error');
+        }
+      },
+
+      setWhatsappNumber: async (phone) => {
+        const token = get().adminToken;
+        const cleaned = phone.replace(/[^\d]/g, '');
+        try {
+          const res = await fetch('/api/settings', {
+            method: 'PUT',
+            headers: authHeaders(token),
+            body: JSON.stringify({ whatsappNumber: cleaned }),
+          });
+          const data = await res.json();
+          if (res.status === 401) {
+            set({ adminToken: null, adminAuthenticated: false });
+            get().addToast('Sesión expirada.', 'error');
+            return;
+          }
+          if (!res.ok) {
+            get().addToast(data.error || 'Número de WhatsApp inválido.', 'error');
+            return;
+          }
+          set({ whatsappNumber: data.whatsappNumber || cleaned || DEFAULT_WHATSAPP_NUMBER });
+          get().addToast('Número de WhatsApp actualizado', 'success');
+        } catch {
+          get().addToast('Error al guardar el número de WhatsApp.', 'error');
+        }
+      },
+
+      // Cart & Favorites
       addToCart: (product, options = {}) => {
         const {
           quantity = 1,
@@ -216,39 +758,31 @@ export const useStore = create<StoreState>()(
         }));
       },
 
-      addReview: (productId, review) => {
-        const entry: ProductReview = {
-          ...review,
-          id: `urev-${Date.now()}`,
-          date: new Intl.DateTimeFormat('es-ES', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-          }).format(new Date()),
-          verified: true,
-        };
-        set((state) => ({
-          userReviews: {
-            ...state.userReviews,
-            [productId]: [entry, ...(state.userReviews[productId] ?? [])],
-          },
-        }));
-        get().addToast('¡Gracias! Tu reseña ha sido publicada.', 'success');
+      addReview: async (productId, review) => {
+        try {
+          const res = await fetch(`/api/products/${encodeURIComponent(productId)}/reviews`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(review),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            get().addToast(data.error || 'No se pudo publicar la reseña.', 'error');
+            return;
+          }
+          if (data.product) {
+            set((state) => ({
+              products: state.products.map((p) => (p.id === productId ? data.product : p)),
+            }));
+          }
+          get().addToast('¡Gracias! Tu reseña ha sido publicada.', 'success');
+        } catch {
+          get().addToast('No se pudo publicar la reseña.', 'error');
+        }
       },
 
       clearFlyingItem: () => set({ flyingItem: null }),
-    }),
-    {
-      name: 'la-fortaleza-suzuki-store',
-      partialize: (state) => ({
-        cart: state.cart,
-        favorites: state.favorites,
-        couponCode: state.couponCode,
-        userReviews: state.userReviews,
-      }),
-    }
-  )
-);
+}));
 
 export const calculateCartTotals = (cart: CartItem[], couponCode: string | null) => {
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);

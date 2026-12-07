@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, ShoppingCart, Heart, Star, Check, ArrowRight, Plus, Minus } from 'lucide-react';
+import { X, ShoppingCart, Heart, Star, ArrowRight, Plus, Minus } from 'lucide-react';
 import { useStore } from '../store/useStore';
 
 export function QuickViewModal() {
@@ -141,24 +141,6 @@ export function QuickViewModal() {
                   {product.shortDescription}
                 </p>
 
-                {/* Compatibility */}
-                <div className="mt-4">
-                  <p className="text-xs font-bold text-[#0A1F5C] mb-1.5">
-                    Compatible con:
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {product.compatibleModels.slice(0, 4).map((m) => (
-                      <span
-                        key={m}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#EEF4FD] px-2.5 py-1 text-xs font-semibold text-[#0B3C9E]"
-                      >
-                        <Check className="h-3 w-3" />
-                        {m}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Variants */}
                 {product.variants && (
                   <div className="mt-4">
@@ -249,7 +231,7 @@ export function QuickViewModal() {
                   onClick={() => setQuickViewProduct(null)}
                   className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#0B3C9E] hover:text-[#E10600] transition-colors pt-1"
                 >
-                  Ver ficha técnica y verificador de compatibilidad
+                  Ver ficha técnica completa
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>

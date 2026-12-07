@@ -1,24 +1,24 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { BrandLogo } from './BrandLogo';
 import { useReducedMotionSafe } from '../hooks/useReducedMotionSafe';
+
+let loaderSeenInMemory = false;
 
 export function InitialLoader() {
   const reducedMotion = useReducedMotionSafe();
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return !sessionStorage.getItem('lf_loader_seen');
-  });
+  const [visible, setVisible] = useState(() => !loaderSeenInMemory);
 
   useEffect(() => {
     if (!visible) return;
     if (reducedMotion) {
-      sessionStorage.setItem('lf_loader_seen', '1');
+      loaderSeenInMemory = true;
       setVisible(false);
       return;
     }
 
     const timer = setTimeout(() => {
-      sessionStorage.setItem('lf_loader_seen', '1');
+      loaderSeenInMemory = true;
       setVisible(false);
     }, 1150);
 
@@ -49,55 +49,23 @@ export function InitialLoader() {
             className="absolute inset-y-0 w-56 bg-[#0B3C9E] opacity-90 pointer-events-none"
           />
 
-          {/* Shield Logo SVG Draw-on */}
+          {/* Official LA FORTALEZA Brand Logo Reveal */}
           <motion.div
-            initial={{ scale: 0.88, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+            initial={{ scale: 0.82, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 1.08, opacity: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 flex flex-col items-center gap-4"
+            transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex flex-col items-center gap-3 px-6"
           >
-            <svg viewBox="0 0 120 128" className="w-24 h-24" fill="none">
-              <motion.path
-                d="M18 32 C34 29 48 27 60 27 C72 27 86 29 102 32 L98 76 C96 96 79 112 60 121 C41 112 24 96 22 76 L18 32 Z"
-                stroke="#0A1F5C"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 0.65, ease: 'easeInOut' }}
-              />
-              <motion.path
-                d="M26 39 C37 37 49 35 59 35 L59 112 C44 104 32 92 30 75 L26 39 Z"
-                fill="#E10600"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.32, duration: 0.35 }}
-              />
-              <motion.path
-                d="M61 35 C71 35 83 37 94 39 L90 75 C88 92 76 104 61 112 L61 35 Z"
-                fill="#0B3C9E"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.38, duration: 0.35 }}
-              />
-              <motion.path
-                d="M78 52 L53 43 C44 45 38 51 39 59 C40 65 45 69 54 72 L67 76 C70 77 71 79 70 82 C69 84 65 85 60 84 L41 79 L36 90 L61 99 C72 98 81 91 82 81 C83 73 77 68 67 65 L54 61 C51 60 50 58 51 56 C52 54 56 53 61 54 L75 59 L78 52 Z"
-                fill="#FFFFFF"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.45, duration: 0.3 }}
-              />
-            </svg>
-            <div className="text-center">
-              <p className="font-display text-xl font-extrabold tracking-tight text-[#0A1F5C]">
-                LA FORTALEZA
-              </p>
-              <p className="text-xs font-medium tracking-widest uppercase text-[#64748B] mt-0.5">
-                Pasión por la ruta
-              </p>
-            </div>
+            <BrandLogo className="h-32 w-auto sm:h-40 max-w-[270px] drop-shadow-[0_12px_28px_rgba(10,31,92,0.18)]" />
+            <motion.p
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.22, duration: 0.38 }}
+              className="font-display text-sm font-bold tracking-[0.18em] uppercase text-[#0A1F5C]/80"
+            >
+              Pasión por la ruta
+            </motion.p>
           </motion.div>
         </motion.div>
       )}

@@ -9,8 +9,6 @@ import {
   ShieldCheck,
   Truck,
   Award,
-  CheckCircle2,
-  XCircle,
   Plus,
   Minus,
   ZoomIn,
@@ -18,25 +16,23 @@ import {
   ChevronRight,
   Zap,
 } from 'lucide-react';
-import {
-  getProductBySlug,
-  PRODUCTS,
-  SUZUKI_MODELS,
-} from '../data/products';
-import { getCategoryBySlug } from '../data/categories';
 import { useStore } from '../store/useStore';
 import { ProductCard } from '../components/ProductCard';
 import { NotFoundPage } from './NotFoundPage';
 import { usePageMeta } from '../hooks/usePageMeta';
 
-type TabId = 'descripcion' | 'especificaciones' | 'compatibilidad' | 'resenas';
+type TabId = 'descripcion' | 'especificaciones' | 'resenas';
 
 export function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
 
-  const product = slug ? getProductBySlug(slug) : undefined;
-  const category = product ? getCategoryBySlug(product.categorySlug) : undefined;
+  const categories = useStore((s) => s.categories);
+  const products = useStore((s) => s.products);
+  const product = slug ? products.find((p) => p.slug === slug) : undefined;
+  const category = product
+    ? categories.find((c) => c.slug === product.categorySlug)
+    : undefined;
 
   usePageMeta(
     product ? `${product.name} — Repuesto Suzuki` : 'Producto no encontrado',
@@ -47,8 +43,8 @@ export function ProductDetailPage() {
   const favorites = useStore((s) => s.favorites);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const addToast = useStore((s) => s.addToast);
-  const userReviewsMap = useStore((s) => s.userReviews);
   const addReview = useStore((s) => s.addReview);
+  const serverHydrated = useStore((s) => s.serverHydrated);
 
   const [selectedImage, setSelectedImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -61,11 +57,6 @@ export function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<TabId>('descripcion');
 
-  // Compatibility verifier state
-  const [checkModel, setCheckModel] = useState<string>('');
-  const [checkYear, setCheckYear] = useState<string>('2022');
-  const [compatResult, setCompatResult] = useState<'idle' | 'yes' | 'no'>('idle');
-
   // New review form state
   const [reviewAuthor, setReviewAuthor] = useState('');
   const [reviewBike, setReviewBike] = useState('');
@@ -74,6 +65,13 @@ export function ProductDetailPage() {
   const [reviewComment, setReviewComment] = useState('');
 
   if (!product) {
+    if (!serverHydrated) {
+      return (
+        <div className="min-h-[60vh] flex items-center justify-center bg-[#F6F8FC]/60">
+          <div className="h-10 w-10 rounded-full border-4 border-[#DCE9FB] border-t-[#0B3C9E] animate-spin" />
+        </div>
+      );
+    }
     return <NotFoundPage />;
   }
 
@@ -82,39 +80,23 @@ export function ProductDetailPage() {
   const activeVariant = product.variants?.options[selectedVariantIdx];
   const unitPrice = product.price + (activeVariant?.priceDelta ?? 0);
 
-  const allReviews = useMemo(
-    () => [...(userReviewsMap[product.id] ?? []), ...product.reviews],
-    [product, userReviewsMap]
-  );
+  const allReviews = product.reviews;
 
   const relatedProducts = useMemo(
     () =>
-      PRODUCTS.filter(
-        (p) => p.categorySlug === product.categorySlug && p.id !== product.id
-      ).slice(0, 4),
-    [product]
+      products
+        .filter((p) => p.categorySlug === product.categorySlug && p.id !== product.id)
+        .slice(0, 4),
+    [product, products]
   );
 
   const alsoBoughtProducts = useMemo(
     () =>
-      PRODUCTS.filter(
-        (p) => p.categorySlug !== product.categorySlug && p.id !== product.id
-      ).slice(0, 4),
-    [product]
+      products
+        .filter((p) => p.categorySlug !== product.categorySlug && p.id !== product.id)
+        .slice(0, 4),
+    [product, products]
   );
-
-  const handleVerifyCompatibility = () => {
-    if (!checkModel) {
-      addToast('Selecciona un modelo Suzuki para verificar.', 'info');
-      return;
-    }
-    const yr = Number(checkYear);
-    const match = product.compatibilityMatrix.some(
-      (entry) =>
-        entry.model === checkModel && yr >= entry.yearFrom && yr <= entry.yearTo
-    );
-    setCompatResult(match ? 'yes' : 'no');
-  };
 
   const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -144,13 +126,13 @@ export function ProductDetailPage() {
     }
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewAuthor.trim() || !reviewComment.trim()) {
       addToast('Completa tu nombre y comentario para publicar.', 'error');
       return;
     }
-    addReview(product.id, {
+    await addReview(product.id, {
       author: reviewAuthor.trim(),
       bikeModel: reviewBike.trim() || undefined,
       rating: reviewRating,
@@ -369,103 +351,6 @@ export function ProductDetailPage() {
               </div>
             )}
 
-            {/* Compatibility Chips + Mini Verifier */}
-            <div className="mt-6 rounded-2xl bg-[#F6F8FC] border border-[#E5EAF3] p-4">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#0A1F5C] mb-2">
-                Modelos Suzuki Compatibles
-              </p>
-              <div className="flex flex-wrap gap-1.5 mb-4">
-                {product.compatibleModels.map((model) => (
-                  <span
-                    key={model}
-                    className="rounded-lg bg-white border border-[#DCE4F0] px-2.5 py-1 text-xs font-bold text-[#0B3C9E]"
-                  >
-                    {model}
-                  </span>
-                ))}
-              </div>
-
-              <div className="pt-3 border-t border-[#E5EAF3]">
-                <p className="text-xs font-bold text-[#0F172A] mb-2">
-                  ¿Es compatible con tu moto? Verifícalo al instante:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <select
-                    value={checkModel}
-                    onChange={(e) => {
-                      setCheckModel(e.target.value);
-                      setCompatResult('idle');
-                    }}
-                    aria-label="Selecciona modelo Suzuki"
-                    className="sm:col-span-5 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A]"
-                  >
-                    <option value="">Elegir modelo...</option>
-                    {SUZUKI_MODELS.map((m) => (
-                      <option key={m} value={m}>
-                        Suzuki {m}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={checkYear}
-                    onChange={(e) => {
-                      setCheckYear(e.target.value);
-                      setCompatResult('idle');
-                    }}
-                    aria-label="Selecciona año"
-                    className="sm:col-span-3 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A]"
-                  >
-                    {Array.from({ length: 22 }).map((_, i) => {
-                      const yr = 2025 - i;
-                      return (
-                        <option key={yr} value={yr}>
-                          {yr}
-                        </option>
-                      );
-                    })}
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={handleVerifyCompatibility}
-                    className="sm:col-span-4 rounded-xl bg-[#0A1F5C] px-3 py-2 text-xs font-bold text-white hover:bg-[#0B3C9E] transition-colors cursor-pointer"
-                  >
-                    Verificar
-                  </button>
-                </div>
-
-                <AnimatePresence mode="wait">
-                  {compatResult === 'yes' && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="mt-2.5 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800"
-                    >
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span>
-                        ✔ Compatible con Suzuki {checkModel} ({checkYear}) — Ajuste OEM directo.
-                      </span>
-                    </motion.div>
-                  )}
-                  {compatResult === 'no' && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="mt-2.5 flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-[#E10600]"
-                    >
-                      <XCircle className="h-4 w-4 shrink-0" />
-                      <span>
-                        ✘ No compatible con Suzuki {checkModel} ({checkYear}). Revisa nuestra tienda filtrada por tu modelo.
-                      </span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-
             {/* Quantity + Primary Purchase Buttons */}
             <div className="mt-6 space-y-3">
               <div className="flex flex-wrap items-center gap-3">
@@ -556,7 +441,7 @@ export function ProductDetailPage() {
           </div>
         </div>
 
-        {/* ANIMATED TABS: Descripción | Especificaciones | Compatibilidad | Reseñas */}
+        {/* ANIMATED TABS: Descripción | Especificaciones | Reseñas */}
         <div className="mt-12 rounded-[26px] bg-white p-6 sm:p-8 shadow-fortaleza border border-[#E5EAF3]">
           <div
             role="tablist"
@@ -566,7 +451,6 @@ export function ProductDetailPage() {
               [
                 { id: 'descripcion', label: 'Descripción' },
                 { id: 'especificaciones', label: 'Especificaciones técnicas' },
-                { id: 'compatibilidad', label: 'Compatibilidad' },
                 { id: 'resenas', label: `Reseñas (${allReviews.length})` },
               ] as const
             ).map((tab) => {
@@ -624,24 +508,6 @@ export function ProductDetailPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
-              )}
-
-              {activeTab === 'compatibilidad' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {product.compatibilityMatrix.map((entry) => (
-                    <div
-                      key={entry.model}
-                      className="flex items-center justify-between rounded-2xl border border-[#E5EAF3] bg-[#F6F8FC] px-4 py-3"
-                    >
-                      <span className="font-display font-extrabold text-[#0A1F5C]">
-                        Suzuki {entry.model}
-                      </span>
-                      <span className="font-mono-num text-xs font-bold text-[#0B3C9E]">
-                        {entry.yearFrom} – {entry.yearTo}
-                      </span>
-                    </div>
-                  ))}
                 </div>
               )}
 

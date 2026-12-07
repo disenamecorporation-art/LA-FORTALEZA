@@ -7,7 +7,7 @@ import { PromoBanners } from '../components/PromoBanners';
 import { TrustBar } from '../components/TrustBar';
 import { SuzukiDarkShowcase } from '../components/SuzukiDarkShowcase';
 import { Reveal } from '../components/Reveal';
-import { getFeaturedProducts } from '../data/products';
+import { useStore } from '../store/useStore';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function HomePage() {
@@ -16,7 +16,8 @@ export function HomePage() {
     'Mantén tu Suzuki siempre en marcha. Repuestos originales, filtros, frenos, kits de arrastre, lubricantes y más en LA FORTALEZA.'
   );
 
-  const featuredProducts = getFeaturedProducts();
+  const products = useStore((s) => s.products);
+  const featuredProducts = products.filter((p) => p.featured).slice(0, 8);
 
   return (
     <div className="bg-gradient-to-b from-white via-[#F9FBFF] to-white">

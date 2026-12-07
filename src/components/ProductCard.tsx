@@ -89,7 +89,7 @@ export function ProductCard({
                   </h3>
                 </Link>
                 <p className="text-sm font-medium text-[#64748B] mt-0.5">
-                  {product.shortCompatibility} · {product.brand}
+                  {product.brand}
                 </p>
               </div>
 
@@ -250,7 +250,7 @@ export function ProductCard({
             </h3>
           </Link>
           <p className="mt-0.5 text-xs sm:text-[13px] font-medium text-[#64748B] truncate">
-            {product.shortCompatibility}
+            {product.brand}
           </p>
 
           {showRating && (

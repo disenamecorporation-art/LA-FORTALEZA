@@ -10,24 +10,19 @@ import {
   Truck,
   ShieldCheck,
   ArrowRight,
-  Lock,
+  MessageCircle,
+  Copy,
+  Check,
 } from 'lucide-react';
-import { calculateCartTotals, useStore } from '../store/useStore';
+import {
+  calculateCartTotals,
+  useStore,
+  type StoredOrder,
+} from '../store/useStore';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 type ShippingMethod = 'estandar' | 'express' | 'retiro';
 type PaymentMethod = 'transferencia' | 'pago-movil' | 'zelle' | 'tarjeta';
-
-interface OrderReceipt {
-  orderNumber: string;
-  customerName: string;
-  email: string;
-  city: string;
-  paymentLabel: string;
-  shippingLabel: string;
-  total: number;
-  itemsCount: number;
-}
 
 const SHIPPING_OPTIONS: {
   id: ShippingMethod;
@@ -49,15 +44,58 @@ const PAYMENT_OPTIONS: {
   { id: 'pago-movil', label: 'Pago Móvil', desc: 'Confirmación inmediata con referencia', Icon: Smartphone },
   { id: 'zelle', label: 'Zelle', desc: 'Transferencia en dólares sin comisiones', Icon: DollarSign },
   { id: 'transferencia', label: 'Transferencia Bancaria', desc: 'Banesco / Mercantil / Provincial', Icon: Building2 },
-  { id: 'tarjeta', label: 'Tarjeta de Crédito / Débito', desc: 'Visa o Mastercard (simulado)', Icon: CreditCard },
+  { id: 'tarjeta', label: 'Tarjeta de Crédito / Débito', desc: 'Visa o Mastercard', Icon: CreditCard },
 ];
 
+function buildWhatsAppOrderMessage(order: StoredOrder, couponCode: string | null): string {
+  const itemLines = order.items
+    .map(
+      (item, idx) =>
+        `${idx + 1}. *${item.name}*${item.variant ? ` (${item.variant})` : ''}\n   Cant: ${item.quantity} × $${item.price.toFixed(2)} = *$${(item.quantity * item.price).toFixed(2)}*`
+    )
+    .join('\n');
+
+  const lines = [
+    `🏍️ *NUEVO PEDIDO — LA FORTALEZA SUZUKI*`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `🧾 *Orden:* #${order.orderNumber}`,
+    `📅 *Fecha:* ${order.createdAt}`,
+    ``,
+    `👤 *DATOS DEL CLIENTE*`,
+    `• Nombre: ${order.customerName}`,
+    `• Teléfono: ${order.phone}`,
+    `• Correo: ${order.email}`,
+    `• Ciudad / Estado: ${order.city}`,
+    `• Dirección: ${order.address}`,
+    ...(order.notes ? [`• Notas: ${order.notes}`] : []),
+    ``,
+    `🛒 *REPUESTOS SOLICITADOS (${order.itemsCount})*`,
+    itemLines,
+    ``,
+    `📦 *ENVÍO Y PAGO*`,
+    `• Envío: ${order.shippingLabel} (${order.shippingCost === 0 ? 'GRATIS' : `$${order.shippingCost.toFixed(2)}`})`,
+    `• Método de pago: ${order.paymentLabel}`,
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `• Subtotal: $${order.subtotal.toFixed(2)}`,
+    ...(order.discount > 0
+      ? [`• Descuento (${couponCode ?? 'Cupón'}): -$${order.discount.toFixed(2)}`]
+      : []),
+    `💰 *TOTAL A PAGAR: $${order.total.toFixed(2)}*`,
+    ``,
+    `Quedo atento para confirmar el pago y despacho. ¡Gracias!`,
+  ];
+
+  return lines.join('\n');
+}
+
 export function CheckoutPage() {
-  usePageMeta('Finalizar Compra', 'Completa tu pedido seguro en LA FORTALEZA.');
+  usePageMeta('Finalizar Compra', 'Completa tu pedido y envíalo directo por WhatsApp en LA FORTALEZA.');
 
   const cart = useStore((s) => s.cart);
   const couponCode = useStore((s) => s.couponCode);
+  const whatsappNumber = useStore((s) => s.whatsappNumber);
   const clearCart = useStore((s) => s.clearCart);
+  const addOrder = useStore((s) => s.addOrder);
   const addToast = useStore((s) => s.addToast);
 
   const [form, setForm] = useState({
@@ -68,12 +106,12 @@ export function CheckoutPage() {
     ciudad: '',
     direccion: '',
     notas: '',
-    referenciaPago: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod>('estandar');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pago-movil');
-  const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
+  const [receipt, setReceipt] = useState<{ order: StoredOrder; messageText: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const { subtotal, discount, shipping, itemCount } = calculateCartTotals(
     cart,
@@ -96,6 +134,16 @@ export function CheckoutPage() {
     return Object.keys(nextErrors).length === 0;
   };
 
+  const triggerWhatsAppLink = (url: string) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) {
@@ -103,24 +151,75 @@ export function CheckoutPage() {
       return;
     }
 
-    const orderNumber = `LF-2025-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderNumber = `LF-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const paymentObj = PAYMENT_OPTIONS.find((p) => p.id === paymentMethod)!;
+    const createdAt = new Intl.DateTimeFormat('es-ES', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date());
 
-    setReceipt({
+    const draftOrder: StoredOrder = {
       orderNumber,
+      createdAt,
       customerName: form.nombre.trim(),
       email: form.correo.trim(),
+      phone: form.telefono.trim(),
       city: `${form.ciudad.trim()}, ${form.estado.trim()}`,
-      paymentLabel: paymentObj.label,
+      address: form.direccion.trim(),
+      notes: form.notas.trim() || undefined,
       shippingLabel: activeShippingObj.title,
+      paymentLabel: paymentObj.label,
+      subtotal,
+      discount,
+      shippingCost: effectiveShipping,
       total: grandTotal,
       itemsCount: itemCount,
-    });
+      items: cart.map((item) => ({
+        name: item.name,
+        variant: item.variant,
+        quantity: item.quantity,
+        price: item.price,
+      })),
+      status: 'Pendiente',
+      whatsappUrl: '',
+    };
+
+    const messageText = buildWhatsAppOrderMessage(draftOrder, couponCode);
+    const cleanPhone = (whatsappNumber || '584125558490').replace(/[^\d]/g, '');
+    const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`;
+
+    const finalOrder: StoredOrder = {
+      ...draftOrder,
+      whatsappUrl,
+    };
+
+    addOrder(finalOrder);
+    setReceipt({ order: finalOrder, messageText });
     clearCart();
+    addToast('Pedido completado. Redirigiendo a WhatsApp...', 'success');
+
+    // Automatically open WhatsApp with the full pre-filled order message
+    triggerWhatsAppLink(whatsappUrl);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleCopyMessage = async () => {
+    if (!receipt) return;
+    try {
+      await navigator.clipboard.writeText(receipt.messageText);
+      setCopied(true);
+      addToast('Resumen del pedido copiado al portapapeles', 'success');
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      addToast('No se pudo copiar automáticamente', 'error');
+    }
+  };
+
   if (receipt) {
+    const { order } = receipt;
     return (
       <div className="bg-[#F6F8FC]/70 min-h-[75vh] py-14 px-4">
         <motion.div
@@ -142,36 +241,57 @@ export function CheckoutPage() {
           </motion.div>
 
           <h1 className="font-display text-3xl font-extrabold text-[#0A1F5C]">
-            ¡Pedido confirmado, {receipt.customerName}!
+            ¡Pedido listo, {order.customerName}!
           </h1>
           <p className="mt-2 text-sm text-[#64748B]">
-            Hemos enviado el comprobante a <strong className="text-[#0A1F5C]">{receipt.email}</strong>. Tu pedido ya está en preparación en nuestro almacén Suzuki.
+            Tu orden <strong className="text-[#0A1F5C]">#{order.orderNumber}</strong> fue generada con éxito. Si WhatsApp no se abrió automáticamente, pulsa el botón verde para enviar tu pedido ahora mismo.
           </p>
+
+          {/* Primary WhatsApp Action Button */}
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <a
+              href={order.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-full bg-[#25D366] px-7 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_28px_rgba(37,211,102,0.35)] hover:bg-[#1fb858] hover:-translate-y-0.5 transition-all"
+            >
+              <MessageCircle className="h-5 w-5" />
+              <span>Enviar Pedido por WhatsApp</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyMessage}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 py-3.5 text-sm font-bold text-[#0A1F5C] hover:border-[#0B3C9E] transition-colors cursor-pointer"
+            >
+              {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+              <span>{copied ? 'Copiado' : 'Copiar resumen'}</span>
+            </button>
+          </div>
 
           <div className="mt-6 rounded-2xl bg-[#F6F8FC] border border-[#E5EAF3] p-5 text-left space-y-2.5 text-sm">
             <div className="flex justify-between">
               <span className="text-[#64748B]">Número de pedido</span>
-              <span className="font-mono-num font-bold text-[#0B3C9E]">#{receipt.orderNumber}</span>
+              <span className="font-mono-num font-bold text-[#0B3C9E]">#{order.orderNumber}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#64748B]">Artículos</span>
-              <span className="font-bold text-[#0F172A]">{receipt.itemsCount} repuestos</span>
+              <span className="font-bold text-[#0F172A]">{order.itemsCount} repuestos</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#64748B]">Destino</span>
-              <span className="font-bold text-[#0F172A]">{receipt.city}</span>
+              <span className="font-bold text-[#0F172A]">{order.city}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#64748B]">Método de envío</span>
-              <span className="font-bold text-[#0F172A]">{receipt.shippingLabel}</span>
+              <span className="font-bold text-[#0F172A]">{order.shippingLabel}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#64748B]">Método de pago</span>
-              <span className="font-bold text-[#0F172A]">{receipt.paymentLabel}</span>
+              <span className="font-bold text-[#0F172A]">{order.paymentLabel}</span>
             </div>
             <div className="flex justify-between border-t border-[#E5EAF3] pt-2.5 font-display text-lg font-extrabold text-[#0A1F5C]">
-              <span>Total pagado</span>
-              <span className="text-[#0B3C9E] tabular-nums">${receipt.total.toFixed(2)}</span>
+              <span>Total</span>
+              <span className="text-[#0B3C9E] tabular-nums">${order.total.toFixed(2)}</span>
             </div>
           </div>
 
@@ -344,6 +464,19 @@ export function CheckoutPage() {
                     <p className="text-xs text-[#E10600] mt-1">{errors.direccion}</p>
                   )}
                 </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#0A1F5C] mb-1">
+                    Notas del pedido (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.notas}
+                    onChange={(e) => setForm({ ...form, notas: e.target.value })}
+                    placeholder="Modelo y año exacto de tu Suzuki o indicaciones para el envío"
+                    className="w-full rounded-xl border border-[#E5EAF3] px-4 py-2.5 text-sm bg-[#F6F8FC] focus:bg-white"
+                  />
+                </div>
               </div>
             </div>
 
@@ -401,7 +534,7 @@ export function CheckoutPage() {
             <div className="rounded-[24px] bg-white p-6 sm:p-7 shadow-fortaleza border border-[#E5EAF3]">
               <h2 className="font-display text-xl font-extrabold text-[#0A1F5C] mb-4 flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-[#0B3C9E]" />
-                3. Método de Pago (Simulado)
+                3. Método de Pago
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -432,13 +565,16 @@ export function CheckoutPage() {
                 })}
               </div>
 
-              <div className="mt-4 rounded-2xl bg-[#F6F8FC] border border-[#E5EAF3] p-4 text-xs text-[#475569]">
-                <p className="font-bold text-[#0A1F5C] mb-1">
-                  Instrucciones de pago ({PAYMENT_OPTIONS.find((p) => p.id === paymentMethod)?.label}):
-                </p>
-                <p>
-                  Este checkout es una simulación demostrativa. Al confirmar tu pedido generaremos tu comprobante y número de orden al instante sin cargos reales.
-                </p>
+              <div className="mt-4 rounded-2xl bg-emerald-50/75 border border-emerald-200 p-4 text-xs text-emerald-950 flex items-start gap-3">
+                <MessageCircle className="h-5 w-5 text-[#25D366] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-emerald-900 mb-0.5">
+                    Confirmación directa por WhatsApp
+                  </p>
+                  <p>
+                    Al confirmar tu pedido, se abrirá WhatsApp automáticamente con el detalle completo de tus repuestos, envío y total para coordinar tu pago ({PAYMENT_OPTIONS.find((p) => p.id === paymentMethod)?.label}) y despacho al instante.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -499,10 +635,10 @@ export function CheckoutPage() {
 
             <button
               type="submit"
-              className="btn-shimmer mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#E10600] py-4 text-sm font-extrabold text-white shadow-[0_12px_28px_rgba(225,6,0,0.28)] hover:bg-[#c50500] transition-colors cursor-pointer"
+              className="btn-shimmer mt-6 flex w-full items-center justify-center gap-2.5 rounded-full bg-[#25D366] py-4 text-sm font-extrabold text-white shadow-[0_12px_28px_rgba(37,211,102,0.34)] hover:bg-[#1fb858] transition-colors cursor-pointer"
             >
-              <Lock className="h-4 w-4" />
-              Confirmar Pedido · ${grandTotal.toFixed(2)}
+              <MessageCircle className="h-5 w-5" />
+              Completar y Enviar por WhatsApp · ${grandTotal.toFixed(2)}
             </button>
           </aside>
         </form>

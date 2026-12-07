@@ -123,10 +123,9 @@ export function CartPage() {
                         >
                           {item.name}
                         </Link>
-                        <p className="text-xs text-[#64748B] mt-0.5">
-                          {item.shortCompatibility}
-                          {item.variant ? ` · ${item.variant}` : ''}
-                        </p>
+                        {item.variant && (
+                          <p className="text-xs text-[#64748B] mt-0.5">{item.variant}</p>
+                        )}
                         <p className="font-display text-sm font-bold text-[#0B3C9E] mt-1 tabular-nums">
                           ${item.price.toFixed(2)} c/u
                         </p>

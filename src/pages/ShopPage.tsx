@@ -13,17 +13,13 @@ import {
   RotateCcw,
   ArrowRight,
 } from 'lucide-react';
-import { CATEGORIES, getCategoryBySlug } from '../data/categories';
 import {
   POPULAR_TAGS,
   PRODUCT_BRANDS,
-  PRODUCTS,
-  SUZUKI_MODELS,
 } from '../data/products';
+import { useStore } from '../store/useStore';
 import { ProductCard } from '../components/ProductCard';
 import { usePageMeta } from '../hooks/usePageMeta';
-
-const MAX_CATALOG_PRICE = 220;
 
 type SortKey = 'popularidad' | 'recientes' | 'precio-asc' | 'precio-desc' | 'valoracion';
 
@@ -76,15 +72,22 @@ function CollapsibleFilterSection({
 export function ShopPage() {
   const { slug: routeCategorySlug } = useParams<{ slug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const products = useStore((s) => s.products);
+  const categories = useStore((s) => s.categories);
+
+  const maxCatalogPrice = useMemo(() => {
+    const highest = products.reduce((max, p) => Math.max(max, Math.ceil(p.price)), 220);
+    return Math.max(220, Math.ceil(highest / 10) * 10);
+  }, [products]);
 
   const currentCategory = routeCategorySlug
-    ? getCategoryBySlug(routeCategorySlug)
+    ? categories.find((c) => c.slug === routeCategorySlug)
     : undefined;
 
   usePageMeta(
     currentCategory ? `${currentCategory.name} — Tienda` : 'Tienda de Repuestos Suzuki',
     currentCategory?.description ??
-      'Filtra repuestos originales Suzuki por modelo de moto, categoría, marca y precio.'
+      'Filtra repuestos originales Suzuki por categoría, marca y precio.'
   );
 
   // Sync filter state from URL params
@@ -97,14 +100,11 @@ export function ShopPage() {
   );
   const [minPrice, setMinPrice] = useState(Number(searchParams.get('min') ?? 0));
   const [maxPrice, setMaxPrice] = useState(
-    Number(searchParams.get('max') ?? MAX_CATALOG_PRICE)
+    Number(searchParams.get('max') ?? maxCatalogPrice)
   );
   const [draftMin, setDraftMin] = useState(minPrice);
   const [draftMax, setDraftMax] = useState(maxPrice);
 
-  const [selectedModels, setSelectedModels] = useState<string[]>(() =>
-    searchParams.get('modelos') ? searchParams.get('modelos')!.split(',') : []
-  );
   const [selectedBrands, setSelectedBrands] = useState<string[]>(() =>
     searchParams.get('marcas') ? searchParams.get('marcas')!.split(',') : []
   );
@@ -150,8 +150,7 @@ export function ShopPage() {
     if (!routeCategorySlug && selectedCategory) next.set('categoria', selectedCategory);
     if (selectedSubcategory) next.set('sub', selectedSubcategory);
     if (minPrice > 0) next.set('min', String(minPrice));
-    if (maxPrice < MAX_CATALOG_PRICE) next.set('max', String(maxPrice));
-    if (selectedModels.length) next.set('modelos', selectedModels.join(','));
+    if (maxPrice < maxCatalogPrice) next.set('max', String(maxPrice));
     if (selectedBrands.length) next.set('marcas', selectedBrands.join(','));
     if (availability !== 'all') next.set('stock', availability);
     if (minRating > 0) next.set('rating', String(minRating));
@@ -165,7 +164,6 @@ export function ShopPage() {
     selectedSubcategory,
     minPrice,
     maxPrice,
-    selectedModels,
     selectedBrands,
     availability,
     minRating,
@@ -196,10 +194,9 @@ export function ShopPage() {
     if (!routeCategorySlug) setSelectedCategory('');
     setSelectedSubcategory('');
     setMinPrice(0);
-    setMaxPrice(MAX_CATALOG_PRICE);
+    setMaxPrice(maxCatalogPrice);
     setDraftMin(0);
-    setDraftMax(MAX_CATALOG_PRICE);
-    setSelectedModels([]);
+    setDraftMax(maxCatalogPrice);
     setSelectedBrands([]);
     setAvailability('all');
     setMinRating(0);
@@ -210,22 +207,17 @@ export function ShopPage() {
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    const list = PRODUCTS.filter((p) => {
+    const list = products.filter((p) => {
       if (selectedCategory && p.categorySlug !== selectedCategory) return false;
       if (selectedSubcategory && p.subcategory !== selectedSubcategory) return false;
       if (p.price < minPrice || p.price > maxPrice) return false;
-      if (
-        selectedModels.length > 0 &&
-        !selectedModels.some((m) => p.compatibleModels.includes(m))
-      )
-        return false;
       if (selectedBrands.length > 0 && !selectedBrands.includes(p.brand)) return false;
       if (availability === 'in-stock' && p.stock <= 0) return false;
       if (availability === 'out-of-stock' && p.stock > 0) return false;
       if (minRating > 0 && p.rating < minRating) return false;
       if (selectedTag && !p.tags.includes(selectedTag)) return false;
       if (q) {
-        const hay = `${p.name} ${p.shortCompatibility} ${p.brand} ${p.sku} ${p.compatibleModels.join(' ')} ${p.tags.join(' ')}`.toLowerCase();
+        const hay = `${p.name} ${p.brand} ${p.sku} ${p.tags.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -249,12 +241,12 @@ export function ShopPage() {
       }
     });
   }, [
+    products,
     query,
     selectedCategory,
     selectedSubcategory,
     minPrice,
     maxPrice,
-    selectedModels,
     selectedBrands,
     availability,
     minRating,
@@ -281,7 +273,7 @@ export function ShopPage() {
     });
   }
   if (!routeCategorySlug && selectedCategory) {
-    const c = getCategoryBySlug(selectedCategory);
+    const c = categories.find((cat) => cat.slug === selectedCategory);
     activeChips.push({
       label: `Categoría: ${c?.name ?? selectedCategory}`,
       onRemove: () => {
@@ -300,24 +292,18 @@ export function ShopPage() {
       },
     });
   }
-  if (minPrice > 0 || maxPrice < MAX_CATALOG_PRICE) {
+  if (minPrice > 0 || maxPrice < maxCatalogPrice) {
     activeChips.push({
       label: `Precio: $${minPrice} – $${maxPrice}`,
       onRemove: () => {
         triggerFilterPulse();
         setMinPrice(0);
-        setMaxPrice(MAX_CATALOG_PRICE);
+        setMaxPrice(maxCatalogPrice);
         setDraftMin(0);
-        setDraftMax(MAX_CATALOG_PRICE);
+        setDraftMax(maxCatalogPrice);
       },
     });
   }
-  selectedModels.forEach((m) =>
-    activeChips.push({
-      label: `Modelo: ${m}`,
-      onRemove: () => toggleItem(selectedModels, setSelectedModels, m),
-    })
-  );
   selectedBrands.forEach((b) =>
     activeChips.push({
       label: `Marca: ${b}`,
@@ -396,12 +382,12 @@ export function ShopPage() {
               }`}
             >
               <span>Todas las categorías</span>
-              <span className="tabular-nums text-[#64748B]">({PRODUCTS.length})</span>
+              <span className="tabular-nums text-[#64748B]">({products.length})</span>
             </button>
           </li>
 
-          {CATEGORIES.map((cat) => {
-            const count = PRODUCTS.filter((p) => p.categorySlug === cat.slug).length;
+          {categories.map((cat) => {
+            const count = products.filter((p) => p.categorySlug === cat.slug).length;
             const active = selectedCategory === cat.slug;
             const expanded = expandedCatSlug === cat.slug || active;
 
@@ -488,14 +474,14 @@ export function ShopPage() {
             <div
               className="absolute h-1.5 rounded-full bg-[#0B3C9E]"
               style={{
-                left: `${(draftMin / MAX_CATALOG_PRICE) * 100}%`,
-                right: `${100 - (draftMax / MAX_CATALOG_PRICE) * 100}%`,
+                left: `${(draftMin / maxCatalogPrice) * 100}%`,
+                right: `${100 - (draftMax / maxCatalogPrice) * 100}%`,
               }}
             />
             <input
               type="range"
               min={0}
-              max={MAX_CATALOG_PRICE}
+              max={maxCatalogPrice}
               value={draftMin}
               onChange={(e) =>
                 setDraftMin(Math.min(Number(e.target.value), draftMax - 5))
@@ -506,7 +492,7 @@ export function ShopPage() {
             <input
               type="range"
               min={0}
-              max={MAX_CATALOG_PRICE}
+              max={maxCatalogPrice}
               value={draftMax}
               onChange={(e) =>
                 setDraftMax(Math.max(Number(e.target.value), draftMin + 5))
@@ -533,10 +519,10 @@ export function ShopPage() {
               <input
                 type="number"
                 min={draftMin}
-                max={MAX_CATALOG_PRICE}
+                max={maxCatalogPrice}
                 value={draftMax}
                 onChange={(e) =>
-                  setDraftMax(Math.min(MAX_CATALOG_PRICE, Number(e.target.value)))
+                  setDraftMax(Math.min(maxCatalogPrice, Number(e.target.value)))
                 }
                 className="mt-0.5 w-full rounded-xl border border-[#E5EAF3] bg-[#F6F8FC] px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#0F172A]"
               />
@@ -557,32 +543,7 @@ export function ShopPage() {
         </div>
       </CollapsibleFilterSection>
 
-      {/* 4. Compatible Suzuki Model */}
-      <CollapsibleFilterSection title="Modelo Suzuki Compatible">
-        <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-          {SUZUKI_MODELS.map((model) => {
-            const checked = selectedModels.includes(model);
-            return (
-              <label
-                key={model}
-                className="flex items-center gap-2.5 text-xs font-medium text-[#334155] hover:text-[#0B3C9E] cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() =>
-                    toggleItem(selectedModels, setSelectedModels, model)
-                  }
-                  className="h-4 w-4 rounded border-[#CBD5E1] text-[#0B3C9E] accent-[#0B3C9E]"
-                />
-                <span>{model}</span>
-              </label>
-            );
-          })}
-        </div>
-      </CollapsibleFilterSection>
-
-      {/* 5. Brand */}
+      {/* 4. Brand */}
       <CollapsibleFilterSection title="Marca">
         <div className="space-y-2">
           {PRODUCT_BRANDS.map((brand) => {

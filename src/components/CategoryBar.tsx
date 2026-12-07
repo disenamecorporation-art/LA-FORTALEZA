@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CATEGORIES } from '../data/categories';
+import { useStore } from '../store/useStore';
 import { useReducedMotionSafe } from '../hooks/useReducedMotionSafe';
 
 export function CategoryBar() {
   const reducedMotion = useReducedMotionSafe();
+  const categories = useStore((s) => s.categories);
 
   return (
     <section
@@ -19,7 +20,7 @@ export function CategoryBar() {
         className="rounded-[26px] bg-white/92 backdrop-blur-xl shadow-fortaleza border border-white/95 ring-1 ring-[#E5EAF3]/90 py-5 sm:py-6 px-3 sm:px-4"
       >
         <div className="flex lg:grid lg:grid-cols-7 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar divide-x divide-[#E5EAF3]">
-          {CATEGORIES.map((category, idx) => (
+          {categories.map((category, idx) => (
             <motion.div
               key={category.slug}
               initial={reducedMotion ? false : { opacity: 0, y: 18 }}

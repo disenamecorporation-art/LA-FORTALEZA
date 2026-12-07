@@ -68,7 +68,7 @@ export function AboutPage() {
                 {
                   Icon: Wrench,
                   title: 'Asesoría Mecánica Real',
-                  text: 'Verificamos la compatibilidad por chasis, cilindrada y año.',
+                  text: 'Te orientamos para elegir el repuesto correcto para tu moto.',
                 },
                 {
                   Icon: Truck,
