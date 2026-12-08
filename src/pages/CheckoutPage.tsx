@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
-  CreditCard,
-  Building2,
+  Coins,
   Smartphone,
   DollarSign,
   Truck,
@@ -22,7 +21,7 @@ import {
 import { usePageMeta } from '../hooks/usePageMeta';
 
 type ShippingMethod = 'estandar' | 'express' | 'retiro';
-type PaymentMethod = 'transferencia' | 'pago-movil' | 'zelle' | 'tarjeta';
+type PaymentMethod = 'zelle' | 'binance' | 'pago-movil';
 
 const SHIPPING_OPTIONS: {
   id: ShippingMethod;
@@ -39,12 +38,11 @@ const PAYMENT_OPTIONS: {
   id: PaymentMethod;
   label: string;
   desc: string;
-  Icon: typeof CreditCard;
+  Icon: typeof DollarSign;
 }[] = [
-  { id: 'pago-movil', label: 'Pago Móvil', desc: 'Confirmación inmediata con referencia', Icon: Smartphone },
   { id: 'zelle', label: 'Zelle', desc: 'Transferencia en dólares sin comisiones', Icon: DollarSign },
-  { id: 'transferencia', label: 'Transferencia Bancaria', desc: 'Banesco / Mercantil / Provincial', Icon: Building2 },
-  { id: 'tarjeta', label: 'Tarjeta de Crédito / Débito', desc: 'Visa o Mastercard', Icon: CreditCard },
+  { id: 'binance', label: 'Binance', desc: 'Pago rápido vía Binance Pay / USDT', Icon: Coins },
+  { id: 'pago-movil', label: 'Pago Móvil', desc: 'Confirmación inmediata con referencia', Icon: Smartphone },
 ];
 
 function buildWhatsAppOrderMessage(order: StoredOrder, couponCode: string | null): string {
@@ -109,7 +107,7 @@ export function CheckoutPage() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod>('estandar');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pago-movil');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('zelle');
   const [receipt, setReceipt] = useState<{ order: StoredOrder; messageText: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -541,7 +539,7 @@ export function CheckoutPage() {
                 3. Método de Pago
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {PAYMENT_OPTIONS.map(({ id, label, desc, Icon }) => {
                   const active = paymentMethod === id;
                   return (

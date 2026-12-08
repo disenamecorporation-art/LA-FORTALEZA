@@ -301,10 +301,10 @@ export function Footer() {
           <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-white/80">
             <span className="inline-flex items-center gap-1.5">
               <CreditCard className="h-3.5 w-3.5 text-sky-300" />
-              Visa · Mastercard
+              Zelle
             </span>
             <span className="text-white/30">·</span>
-            <span>Zelle</span>
+            <span>Binance</span>
             <span className="text-white/30">·</span>
             <span>Pago Móvil</span>
             <span className="text-white/30">·</span>
