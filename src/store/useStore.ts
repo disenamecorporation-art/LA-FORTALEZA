@@ -141,7 +141,7 @@ interface StoreState {
 }
 
 export const FREE_SHIPPING_THRESHOLD = 100;
-export const DEFAULT_WHATSAPP_NUMBER = '584125558490';
+export const DEFAULT_WHATSAPP_NUMBER = '584123085281';
 
 function authHeaders(token: string | null): HeadersInit {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -603,7 +603,11 @@ export const useStore = create<StoreState>((set, get) => ({
 
       setWhatsappNumber: async (phone) => {
         const token = get().adminToken;
-        const cleaned = phone.replace(/[^\d]/g, '');
+        const rawDigits = phone.replace(/[^\d]/g, '');
+        const cleaned =
+          rawDigits.length === 11 && rawDigits.startsWith('0')
+            ? `58${rawDigits.slice(1)}`
+            : rawDigits;
         try {
           const res = await fetch('/api/settings', {
             method: 'PUT',

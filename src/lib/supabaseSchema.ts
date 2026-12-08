@@ -131,5 +131,5 @@ grant all on table public.orders to anon, authenticated, service_role;
 grant all on table public.store_settings to anon, authenticated, service_role;
 
 insert into public.store_settings (key, value)
-values ('whatsapp_number', '584125558490')
+values ('whatsapp_number', '584123085281')
 on conflict (key) do nothing;`;

@@ -188,7 +188,11 @@ export function CheckoutPage() {
     };
 
     const messageText = buildWhatsAppOrderMessage(draftOrder, couponCode);
-    const cleanPhone = (whatsappNumber || '584125558490').replace(/[^\d]/g, '');
+    const digitsOnly = (whatsappNumber || '584123085281').replace(/[^\d]/g, '');
+    const cleanPhone =
+      digitsOnly.length === 11 && digitsOnly.startsWith('0')
+        ? `58${digitsOnly.slice(1)}`
+        : digitsOnly || '584123085281';
     const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(messageText)}`;
 
     const finalOrder: StoredOrder = {

@@ -212,5 +212,5 @@ values
 on conflict (slug) do nothing;
 
 insert into public.store_settings (key, value)
-values ('whatsapp_number', '584125558490')
+values ('whatsapp_number', '584123085281')
 on conflict (key) do nothing;

@@ -242,19 +242,31 @@ export function Footer() {
             <ul className="space-y-3 text-sm text-white/80">
               <li className="flex items-start gap-2.5">
                 <MapPin className="h-4 w-4 text-[#E10600] shrink-0 mt-0.5" />
-                <span>Av. Libertador #420, Centro Comercial MotoPlaza, Local 14</span>
+                <span>Avenida Principal de Palo Verde, Edificio La Fortaleza, Local A 01</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 text-[#E10600] shrink-0" />
-                <span className="tabular-nums">+58 (212) 555-8490</span>
+                <a
+                  href="https://wa.me/584123085281"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tabular-nums hover:text-white transition-colors"
+                >
+                  0412-3085281
+                </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 text-[#E10600] shrink-0" />
-                <span>ventas@lafortalezasuzuki.com</span>
+                <a
+                  href="mailto:motopartes.lafortaleza2013@gmail.com"
+                  className="break-all hover:text-white transition-colors"
+                >
+                  motopartes.lafortaleza2013@gmail.com
+                </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Clock className="h-4 w-4 text-[#E10600] shrink-0" />
-                <span>Lun–Sáb: 8:00 AM – 6:30 PM</span>
+                <span>Lunes a Sábado: 9:00 AM – 5:00 PM</span>
               </li>
             </ul>
 

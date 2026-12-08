@@ -4,7 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { PRODUCTS, PRODUCT_BRANDS, type Product } from '../src/data/products.ts';
 import { CATEGORIES, type Category } from '../src/data/categories.ts';
 
-const DEFAULT_WHATSAPP = '584125558490';
+const DEFAULT_WHATSAPP = '584123085281';
 const VALID_STATUSES = new Set(['Pendiente', 'Confirmado', 'Enviado', 'Entregado']);
 const VALID_BRANDS = new Set<string>(PRODUCT_BRANDS);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -510,7 +510,15 @@ export function createApiRouter(): Router {
   // Health & public config
   router.get('/settings', async (_req, res) => {
     try {
-      const wa = (await getSetting('whatsapp_number')) || DEFAULT_WHATSAPP;
+      let wa = await getSetting('whatsapp_number');
+      if (!wa || wa === '584125558490' || wa === '584129204872') {
+        wa = DEFAULT_WHATSAPP;
+        try {
+          await setSetting('whatsapp_number', DEFAULT_WHATSAPP);
+        } catch {
+          // Ignore write errors if table doesn't exist yet
+        }
+      }
       res.json({
         whatsappNumber: wa,
         supabaseConfigured: isSupabaseConfigured(),
@@ -1171,7 +1179,8 @@ export function createApiRouter(): Router {
   // Admin Store Settings Update (WhatsApp number)
   router.put('/settings', requireAdmin, async (req, res) => {
     const rawPhone = typeof req.body?.whatsappNumber === 'string' ? req.body.whatsappNumber : '';
-    const cleaned = rawPhone.replace(/[^\d]/g, '').slice(0, 18);
+    const digits = rawPhone.replace(/[^\d]/g, '').slice(0, 18);
+    const cleaned = digits.length === 11 && digits.startsWith('0') ? `58${digits.slice(1)}` : digits;
     if (cleaned.length < 7) {
       return res.status(400).json({ error: 'Ingresa un número de WhatsApp válido (solo dígitos).' });
     }

@@ -47,29 +47,33 @@ export function ContactPage() {
             {[
               {
                 Icon: MapPin,
-                title: 'Tienda Física y Almacén Central',
-                line1: 'Av. Libertador #420, C.C. MotoPlaza, Local 14',
-                line2: 'Estacionamiento exclusivo para motos',
+                title: 'Tienda Física',
+                line1: 'Avenida Principal de Palo Verde, Edificio La Fortaleza, Local A 01',
+                line2: 'Atención directa en mostrador',
+                href: undefined as string | undefined,
               },
               {
                 Icon: Phone,
-                title: 'Atención Telefónica y WhatsApp',
-                line1: '+58 (212) 555-8490',
-                line2: 'Respuesta rápida por WhatsApp 24/7',
+                title: 'Teléfono y WhatsApp',
+                line1: '0412-3085281',
+                line2: 'Escríbenos directo por WhatsApp',
+                href: 'https://wa.me/584123085281',
               },
               {
                 Icon: Mail,
                 title: 'Correo Electrónico',
-                line1: 'ventas@lafortalezasuzuki.com',
-                line2: 'soporte@lafortalezasuzuki.com',
+                line1: 'motopartes.lafortaleza2013@gmail.com',
+                line2: 'Atención y consultas por correo',
+                href: 'mailto:motopartes.lafortaleza2013@gmail.com',
               },
               {
                 Icon: Clock,
                 title: 'Horario de Atención',
-                line1: 'Lunes a Viernes: 8:00 AM – 6:30 PM',
-                line2: 'Sábados: 9:00 AM – 3:00 PM',
+                line1: 'Lunes a Sábado: 9:00 AM – 5:00 PM',
+                line2: 'Domingos: Cerrado',
+                href: undefined as string | undefined,
               },
-            ].map(({ Icon, title, line1, line2 }) => (
+            ].map(({ Icon, title, line1, line2, href }) => (
               <div
                 key={title}
                 className="flex items-start gap-4 rounded-[22px] bg-white p-5 shadow-fortaleza border border-[#E5EAF3]"
@@ -77,11 +81,22 @@ export function ContactPage() {
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#EEF4FD] text-[#0B3C9E]">
                   <Icon className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-display text-base font-extrabold text-[#0A1F5C]">
                     {title}
                   </h2>
-                  <p className="text-sm font-semibold text-[#334155] mt-0.5">{line1}</p>
+                  {href ? (
+                    <a
+                      href={href}
+                      target={href.startsWith('http') ? '_blank' : undefined}
+                      rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                      className="block text-sm font-semibold text-[#0B3C9E] hover:underline mt-0.5 break-all"
+                    >
+                      {line1}
+                    </a>
+                  ) : (
+                    <p className="text-sm font-semibold text-[#334155] mt-0.5">{line1}</p>
+                  )}
                   <p className="text-xs text-[#64748B] mt-0.5">{line2}</p>
                 </div>
               </div>

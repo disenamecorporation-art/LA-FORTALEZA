@@ -1254,13 +1254,17 @@ export function AdminPage() {
                     type="text"
                     value={waDraft}
                     onChange={(e) => setWaDraft(e.target.value)}
-                    placeholder="Ej. 584125558490"
+                    placeholder="Ej. 584123085281"
                     className="w-full rounded-xl border border-[#DCE4F0] bg-[#F6F8FC] px-4 py-3 text-sm font-mono-num text-[#0F172A] focus:bg-white focus:border-[#0B3C9E] focus:outline-none"
                   />
                   <p className="text-xs text-[#64748B] mt-1.5">
                     Enlace activo:{' '}
                     <span className="font-mono-num font-bold text-[#0B3C9E]">
-                      https://wa.me/{(waDraft || whatsappNumber).replace(/[^\d]/g, '')}
+                      https://wa.me/
+                      {(() => {
+                        const d = (waDraft || whatsappNumber).replace(/[^\d]/g, '');
+                        return d.length === 11 && d.startsWith('0') ? `58${d.slice(1)}` : d;
+                      })()}
                     </span>
                   </p>
                 </div>
